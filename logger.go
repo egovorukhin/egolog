@@ -16,10 +16,11 @@ import (
 
 type Logger struct {
 	Config
-	FullPath string
-	mu       sync.Mutex
-	logger   *log.Logger
-	callback Callback
+	FullPath  string
+	mu        sync.Mutex
+	curPrefix string // префикс текущей записи, выставляется в print под мьютексом
+	logger    *log.Logger
+	callback  Callback
 }
 
 type Config struct {
@@ -179,8 +180,13 @@ func (l *Logger) Write(data []byte) (int, error) {
 		return file.Write(data)
 	}
 
-	// Пишем в консоль (stdout, stderr) и в файл
-	return io.MultiWriter(os.Stdout, os.Stderr, file).Write(data)
+	// ERROR и DEBUG пишем в stderr, остальное (INFO) в stdout
+	var console io.Writer = os.Stdout
+	if l.curPrefix == ERROR || l.curPrefix == DEBUG {
+		console = os.Stderr
+	}
+
+	return io.MultiWriter(console, file).Write(data)
 }
 
 // Выводим данные
@@ -205,6 +211,7 @@ func (l *Logger) print(prefix, filename string, isHandler bool, message interfac
 
 	// Устанавливаем флаг
 	logger.Flags(prefix)
+	l.curPrefix = prefix
 
 	msg := ""
 	// Если в массиве v есть элементы, то message используем как формат

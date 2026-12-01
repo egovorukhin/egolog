@@ -7,10 +7,10 @@ import (
 
 const app = "app"
 
-func Test(t *testing.T) {
-
-	/*cfg := Config{
+func initLogger() error {
+	cfg := Config{
 		Escaped: true,
+		Console: true,
 		DirPath: "logs",
 		Info:    "3",
 		Error:   "3 | 16",
@@ -19,17 +19,21 @@ func Test(t *testing.T) {
 			Size:   10240,
 			Format: "%name_%time",
 		},
-	}*/
+	}
 
 	/*callback := func(infoLog InfoLog) {
 		fmt.Printf("path: %s, name: %s, prefix: %s, message: %s", infoLog["path"], infoLog["name"], infoLog["prefix"], infoLog["message"])
 	}*/
 
 	// Инициализируем Logger
-	/*err := InitLogger(cfg, callback)
-	if err != nil {
+	return InitLogger(cfg, nil)
+}
+
+func Test(t *testing.T) {
+
+	if err := initLogger(); err != nil {
 		t.Fatal(err)
-	}*/
+	}
 
 	s := `-Привет мир!
 -Как дела?

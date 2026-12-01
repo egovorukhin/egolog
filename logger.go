@@ -10,12 +10,14 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
 type Logger struct {
 	Config
 	FullPath string
+	mu       sync.Mutex
 	logger   *log.Logger
 	callback Callback
 }
@@ -25,6 +27,7 @@ type Config struct {
 	FileName  string
 	CallDepth int
 	Escaped   bool
+	Console   bool // true - писать в stdout, stderr и файл; false - только в файл
 	Info      Flags
 	Error     Flags
 	Debug     Flags
@@ -51,6 +54,7 @@ var logger *Logger
 
 var DefaultConfig = Config{
 	Escaped: true,
+	Console: true,
 	Info:    "3",
 	Error:   "3 | 16",
 	Debug:   "1 | 4 | 8",
@@ -93,8 +97,6 @@ func InitLogger(cfg Config, callback ...Callback) error {
 	if cfg.CallDepth == 0 {
 		cfg.CallDepth = 3
 	}
-
-	io.MultiWriter()
 
 	logger = &Logger{
 		Config: cfg,
@@ -172,8 +174,13 @@ func (l *Logger) Write(data []byte) (int, error) {
 	}
 	defer file.Close()
 
-	// Пишем в файл данные
-	return io.MultiWriter(os.Stdout, file).Write(data)
+	// Если консоль отключена, пишем только в файл
+	if !l.Console {
+		return file.Write(data)
+	}
+
+	// Пишем в консоль (stdout, stderr) и в файл
+	return io.MultiWriter(os.Stdout, os.Stderr, file).Write(data)
 }
 
 // Выводим данные
@@ -183,6 +190,11 @@ func (l *Logger) print(prefix, filename string, isHandler bool, message interfac
 	if message == nil {
 		return
 	}
+
+	// FullPath, префикс и флаги — общее состояние, которое читается в Write
+	// во время Output, поэтому вся запись должна быть сериализована.
+	l.mu.Lock()
+	defer l.mu.Unlock()
 
 	// Устанавливаем путь для файла сохранения
 	err := logger.createPathAndRotation(filename)
@@ -260,6 +272,10 @@ func write(prefix, filename string, isHandler bool, message interface{}, v ...in
 		logger.print(INFO, "", false, "Warning! Init Default Logger")
 	}
 	logger.print(prefix, filename, isHandler, message, v...)
+}
+
+func Write(prefix string, filename string, isHandler bool, message interface{}, v ...interface{}) {
+	write(prefix, filename, isHandler, message, v...)
 }
 
 // Info Используем шаблоны в конфиг файле для каждого из префиксов
